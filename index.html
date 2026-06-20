@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalkulator Analisis Soal - AI OCR & Manual Input</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/tesseract.js@v5.0.3/dist/tesseract.min.js"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans pb-12">
+
+    <div class="max-w-6xl mx-auto px-4 pt-6">
+        <header class="text-center mb-6 border-b border-gray-800 pb-4">
+            <h1 class="text-3xl font-extrabold text-blue-400 tracking-tight">📊 Kalkulator Analisis Soal (AI + Manual Input)</h1>
+            <p class="text-gray-400 mt-1 text-xs sm:text-sm">Upload screenshot tabel untuk isi otomatis ATAU ketik langsung angka pada kolom input di bawah.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <div class="lg:col-span-6 space-y-4">
+                
+                <div class="bg-gray-900 p-4 rounded-xl border border-gray-800 shadow-xl">
+                    <h2 class="text-xs font-bold text-gray-300 uppercase tracking-wider mb-2">📸 Mode 1: Upload Screenshot (Isi Otomatis)</h2>
+                    <div id="dropzone" class="border-2 border-dashed border-gray-700 hover:border-blue-500 rounded-lg p-4 text-center cursor-pointer bg-gray-850 transition duration-200">
+                        <input type="file" id="fileInput" accept="image/*" class="hidden">
+                        <p class="text-xs text-gray-400">Klik atau drop screenshot baris tabel analisis di sini</p>
+                    </div>
+                    <div id="ocrStatus" class="mt-2 text-center text-xs font-semibold text-yellow-400 hidden">
+                        ⏳ AI sedang membaca gambar... <span id="progressText">0%</span>
+                    </div>
+                </div>
+
+                <form id="calcForm" class="bg-gray-900 p-5 rounded-xl shadow-xl border border-gray-800 space-y-4">
+                    <h2 class="text-xs font-bold text-gray-300 uppercase tracking-wider border-b border-gray-800 pb-2">✍️ Mode 2: Kolom Input Angka</h2>
+                    
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Difficulty (p)</label>
+                            <input type="number" step="0.001" id="val_p" value="0.350" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white font-mono text-sm focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Discrimination (D)</label>
+                            <input type="number" step="0.001" id="val_D" value="0.400" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white font-mono text-sm focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Biserial (r_pbis)</label>
+                            <input type="number" step="0.001" id="val_r" value="0.300" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white font-mono text-sm focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Data Persentase Distractor (Pengecoh)</label>
+                        <textarea id="val_dist" rows="2" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-xs font-mono text-white focus:outline-none focus:border-blue-500" placeholder="Contoh: A: 10.0% B: 60.0% C: 20.0% D: 8.0% E: 2.0%"></textarea>
+                        <span class="text-[10px] text-gray-500 block mt-0.5">*Kalkulator otomatis mencari opsi salah yang di bawah 5.0%</span>
+                    </div>
+
+                    <button type="button" onclick="hitungRekomendasi()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition duration-150 shadow-lg">
+                        🔄 Proses Analisis & Keluarkan Rekomendasi
+                    </button>
+                </form>
+            </div>
+
+            <div class="lg:col-span-6 space-y-4">
+                
+                <div id="previewContainer" class="bg-gray-900 p-3 rounded-xl border border-gray-800 hidden">
+                    <span class="block text-[11px] uppercase tracking-wider text-gray-400 mb-1.5">Gambar Referensi:</span>
+                    <img id="imagePreview" src="" class="max-h-[100px] w-auto object-contain mx-auto border border-gray-800 rounded">
+                </div>
+
+                <div class="bg-gray-900 p-4 rounded-xl border border-gray-800 shadow-xl">
+                    <h2 class="text-xs font-bold text-gray-300 uppercase tracking-wider border-b border-gray-800 pb-2 mb-3">📈 Status Parameter</h2>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                        <div class="bg-gray-950 p-2 rounded border border-gray-850">
+                            <span class="text-gray-400 block mb-1">Difficulty</span>
+                            <span id="lbl_p" class="font-bold px-2 py-0.5 rounded">-</span>
+                        </div>
+                        <div class="bg-gray-950 p-2 rounded border border-gray-850">
+                            <span class="text-gray-400 block mb-1">Daya Beda</span>
+                            <span id="lbl_D" class="font-bold px-2 py-0.5 rounded">-</span>
+                        </div>
+                        <div class="bg-gray-950 p-2 rounded border border-gray-850">
+                            <span class="text-gray-400 block mb-1">Biserial</span>
+                            <span id="lbl_r" class="font-bold px-2 py-0.5 rounded">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="recBox" class="p-5 rounded-xl border transition-all duration-300">
+                    <h2 class="text-xs font-bold border-b pb-2 uppercase tracking-wider text-gray-300 mb-2">📋 Keputusan Evaluator</h2>
+                    <div id="recTitle" class="text-xl font-black mb-1"></div>
+                    <p id="recDesc" class="text-xs leading-relaxed text-gray-100"></p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const ocrStatus = document.getElementById('ocrStatus');
+        const progressText = document.getElementById('progressText');
+        const imagePreview = document.getElementById('imagePreview');
+        const previewContainer = document.getElementById('previewContainer');
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-blue-500'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-blue-500'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-blue-500');
+            if (e.dataTransfer.files.length > 0) prosesOcrGambar(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) prosesOcrGambar(e.target.files[0]);
+        });
+
+        // Membaca gambar menggunakan Tesseract.js (AI)
+        function prosesOcrGambar(file) {
+            if (!file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                previewContainer.classList.remove('hidden');
+                ocrStatus.classList.remove('hidden');
+                
+                Tesseract.recognize(e.target.result, 'eng', { 
+                    logger: m => { if(m.status === 'recognizing text') progressText.innerText = Math.floor(m.progress * 100) + "%"; }
+                }).then(({ data: { text } }) => {
+                    ocrStatus.classList.add('hidden');
+                    ekstrakTeksKeKolom(text);
+                }).catch(err => {
+                    console.error(err);
+                    alert("Gagal membaca gambar otomatis. Silakan masukkan angka secara manual.");
+                    ocrStatus.classList.add('hidden');
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Memasukkan hasil bacaan AI ke dalam kolom input angka
+        function ekstrakTeksKeKolom(rawText) {
+            let cleanText = rawText.replace(/,/g, '.'); // samakan format koma ke titik desimal
+            let regexDesimal = /0\.\d+/g;
+            let matches = cleanText.match(regexDesimal);
+            
+            if (matches && matches.length >= 3) {
+                document.getElementById('val_p').value = parseFloat(matches[0]);
+                document.getElementById('val_D').value = parseFloat(matches[1]);
+                document.getElementById('val_r').value = parseFloat(matches[2]);
+            } else {
+                let sekumpulanAngka = cleanText.match(/\d+[\.\,]\d+/g);
+                if (sekumpulanAngka && sekumpulanAngka.length >= 3) {
+                    document.getElementById('val_p').value = parseFloat(sekumpulanAngka[0].replace(',','.'));
+                    document.getElementById('val_D').value = parseFloat(sekumpulanAngka[1].replace(',','.'));
+                    document.getElementById('val_r').value = parseFloat(sekumpulanAngka[2].replace(',','.'));
+                }
+            }
+
+            let indeksDist = cleanText.toUpperCase().indexOf('A:');
+            document.getElementById('val_dist').value = indeksDist !== -1 ? rawText.substring(indeksDist).trim() : rawText.split('\n').pop();
+            
+            // Jalankan hitung otomatis setelah data terekstrak
+            hitungRekomendasi();
+        }
+
+        // Penghitungan Utama & Penentuan Logika Rekomendasi Psikometrika
+        function hitungRekomendasi() {
+            const p = parseFloat(document.getElementById('val_p').value) || 0;
+            const D = parseFloat(document.getElementById('val_D').value) || 0;
+            const r = parseFloat(document.getElementById('val_r').value) || 0;
+            const distText = document.getElementById('val_dist').value;
+
+            // Render Label Status Atas
+            let status_p = p < 0.30 ? "Sulit" : p > 0.70 ? "Mudah" : "Sedang";
+            document.getElementById('lbl_p').innerText = p.toFixed(3) + ` (${status_p})`;
+            document.getElementById('lbl_p').className = `font-bold px-2 py-0.5 rounded ${status_p==='Sedang'?'bg-green-900 text-green-300':'bg-amber-900 text-amber-300'}`;
+
+            let status_D = D >= 0.30 ? "Sangat Baik" : D >= 0.20 ? "Cukup" : "Buruk";
+            document.getElementById('lbl_D').innerText = D.toFixed(3) + ` (${status_D})`;
+            document.getElementById('lbl_D').className = `font-bold px-2 py-0.5 rounded ${status_D==='Sangat Baik'?'bg-green-900 text-green-300':status_D==='Cukup'?'bg-amber-900 text-amber-300':'bg-red-900 text-red-300'}`;
+
+            let status_r = r >= 0.25 ? "Valid" : "Kurang Valid";
+            document.getElementById('lbl_r').innerText = r.toFixed(3) + ` (${status_r})`;
+            document.getElementById('lbl_r').className = `font-bold px-2 py-0.5 rounded ${r>=0.25?'bg-green-900 text-green-300':'bg-amber-900 text-amber-300'}`;
+
+            // Cek Opsi Lemah (< 5%)
+            let pengecohLemah = [];
+            let regexOpsi = /([A-E])\s*:\s*(\d+[\.\,]\d+)\s*%/gi;
+            let matchOpsi;
+            while ((matchOpsi = regexOpsi.exec(distText)) !== null) {
+                if (parseFloat(matchOpsi[2].replace(',', '.')) < 5.0) pengecohLemah.push(matchOpsi[1].toUpperCase());
+            }
+
+            // Aturan Keputusan (Decision Making)
+            const recBox = document.getElementById('recBox');
+            const recTitle = document.getElementById('recTitle');
+            const recDesc = document.getElementById('recDesc');
+
+            if (D < 0.20 || r < 0.15) {
+                recBox.className = "p-5 rounded-xl border bg-red-950 border-red-800 text-red-200";
+                recTitle.innerText = "❌ REJECT / BUANG (DITOLAK)";
+                recDesc.innerHTML = `Soal ini memiliki Daya Beda atau nilai Biserial yang sangat rendah. Berbahaya jika dipakai kembali karena tidak bisa membedakan kompetensi siswa atas dan bawah secara objektif.`;
+            } else if (D >= 0.30 && p >= 0.30 && p <= 0.70 && pengecohLemah.length === 0) {
+                recBox.className = "p-5 rounded-xl border bg-green-950 border-green-800 text-green-200";
+                recTitle.innerText = "✅ ACCEPT (SANGAT BAIK — BANK SOAL)";
+                recDesc.innerHTML = `Butir soal sangat ideal! Tingkat kesukaran sedang, daya beda tinggi, indeks validitas baik, dan seluruh opsi pengecoh aktif bekerja mengalihkan perhatian siswa kelompok bawah.`;
+            } else {
+                recBox.className = "p-5 rounded-xl border bg-amber-950 border-amber-800 text-amber-200";
+                recTitle.innerText = "⚠️ REVISI PARSIAL (PERLU PERBAIKAN)";
+                let rNotes = [];
+                if (pengecohLemah.length > 0) rNotes.push(`Revisi opsi <strong>[${pengecohLemah.join(', ')}]</strong> karena pemilih &lt; 5% (terlalu mudah ditebak salah oleh siswa).`);
+                if (p < 0.30) rNotes.push(`Tingkat kesukaran terlalu <strong>Sulit</strong>. Sederhanakan bahasa soal.`);
+                if (p > 0.70) rNotes.push(`Tingkat kesukaran terlalu <strong>Mudah</strong>. Pertajam bobot analisis soal.`);
+                recDesc.innerHTML = `<ul class="list-disc pl-4 space-y-1">${rNotes.map(n => `<li>${n}</li>`).join('')}</ul>`;
+            }
+        }
+
+        // Jalankan kalkulasi default saat halaman pertama kali dibuka
+        window.onload = hitungRekomendasi;
+    </script>
+</body>
+</html>
